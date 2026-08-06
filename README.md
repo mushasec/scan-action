@@ -1,13 +1,13 @@
 # Musha Security Scan — GitHub Action
 
-Scan your repository with [Musha Security](https://mushasec.com) on every push and
-pull request. Authenticates with **OIDC**.
+Scan your pull requests with [Musha Security](https://mushasec.com) — a shift-left
+gate that checks what a PR adds before it merges. Authenticates with **OIDC**.
 
 ## Usage
 
 ```yaml
 name: Musha Security Scan
-on: [push, pull_request]
+on: [pull_request]
 
 permissions:
   id-token: write   # required to mint the OIDC token
@@ -28,6 +28,10 @@ jobs:
 That's it. The job mints a short-lived OIDC token, exchanges it for a Musha token,
 uploads your code, and scans it. Results appear in your Musha dashboard under
 **Scans**, and the job **fails** if the scan is blocked by your SLA policy.
+
+This Action is deliberately PR-only — it doesn't run on a bare push. Tracking your
+whole repository's posture over time (new/resolved findings, a managed backlog) is
+a separate, connected integration in your Musha account, not this Action.
 
 ## Pinning for supply-chain assurance
 
