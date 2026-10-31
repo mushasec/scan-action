@@ -48,20 +48,45 @@ function prId() {
   return ''
 }
 
+function unquotePath(p) {
+  if (p.length < 2 || !p.startsWith('"') || !p.endsWith('"')) return p
+  const named = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12, r: 13, '"': 34, '\\': 92 }
+  const body = p.slice(1, -1)
+  const bytes = []
+  for (let i = 0; i < body.length; i++) {
+    if (body[i] !== '\\') {
+      bytes.push(...Buffer.from(body[i]))
+      continue
+    }
+    i++
+    if (/[0-7]/.test(body[i])) {
+      bytes.push(parseInt(body.slice(i, i + 3), 8))
+      i += 2
+    } else {
+      bytes.push(named[body[i]] ?? body.charCodeAt(i))
+    }
+  }
+  return Buffer.from(bytes).toString('utf8')
+}
+
 function parseAddedLines(diff) {
   const result = {}
   let current = null
+  let bodyLeft = 0
   for (const line of diff.split('\n')) {
-    if (line.startsWith('+++ ')) {
-      const p = line.slice(4).trim()
+    if (bodyLeft > 0 && (line[0] === '+' || line[0] === '-')) {
+      bodyLeft--
+    } else if (line.startsWith('+++ ')) {
+      const p = unquotePath(line.slice(4).replace(/\t$/, ''))
       current = p === '/dev/null' ? null : p.replace(/^b\//, '')
-    } else if (current && line.startsWith('@@')) {
-      const m = line.match(/\+(\d+)(?:,(\d+))?/)
+    } else if (line.startsWith('@@')) {
+      const m = line.match(/^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/)
       if (!m) continue
-      const start = parseInt(m[1], 10)
-      const count = m[2] === undefined ? 1 : parseInt(m[2], 10)
-      if (count === 0) continue
-      ;(result[current] ||= []).push([start, start + count - 1])
+      const removed = m[1] === undefined ? 1 : parseInt(m[1], 10)
+      const start = parseInt(m[2], 10)
+      const count = m[3] === undefined ? 1 : parseInt(m[3], 10)
+      bodyLeft = removed + count
+      if (current && count > 0) (result[current] ||= []).push([start, start + count - 1])
     }
   }
   return Object.keys(result).length ? result : null
@@ -78,7 +103,7 @@ function computeAddedLines() {
   try {
     const diff = execFileSync(
       'git',
-      ['diff', '--unified=0', '--no-color', `origin/${base}...HEAD`],
+      ['-c', 'core.quotepath=off', 'diff', '--unified=0', '--no-color', `origin/${base}...HEAD`],
       { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
     )
     return parseAddedLines(diff)
